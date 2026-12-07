@@ -268,6 +268,8 @@ type DatabaseConfig struct {
 // Redis uses it so one service can hold more than one database number (NetBox
 // keeps its task queue and its cache apart); the empty name is the default
 // instance.
+// Span: redis only — how many consecutive database numbers the declaration
+// owns, starting at the injected `db` (AFFiNE uses db..db+4). Default 1.
 // Bucket: s3 only — the bucket to create; defaults to the service name.
 // Superuser: grant the service's role SUPERUSER on the shared instance. Only
 // for services that manage extensions themselves at runtime (Immich checks and
@@ -287,6 +289,7 @@ type ServiceDBDecl struct {
 	Extensions  []string          `yaml:"extensions,omitempty"`
 	Superuser   bool              `yaml:"superuser,omitempty"`
 	ReadOnly    bool              `yaml:"readonly,omitempty"`
+	Span        int               `yaml:"span,omitempty"`
 	Env         map[string]string `yaml:"env"`
 }
 

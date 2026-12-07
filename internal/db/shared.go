@@ -72,7 +72,7 @@ func generateSecret(kind string) (string, error) {
 // before the password existed runs without auth, and every client then
 // fails on AUTH with an error that names neither cause.
 func (p *Provisioner) provisionRedis(svcName string, decl config.ServiceDBDecl) error {
-	n, fresh, err := config.AllocateRedisDB(p.ConfigDir, svcName, decl.Name)
+	n, fresh, err := config.AllocateRedisDB(p.ConfigDir, svcName, decl.Name, decl.Span)
 	if err != nil {
 		return err
 	}
@@ -92,6 +92,9 @@ func (p *Provisioner) provisionRedis(svcName string, decl config.ServiceDBDecl) 
 	if fresh {
 		// A number freed by a deleted service may still hold its keys.
 		script += "FLUSHDB\n"
+		for i := 1; i < decl.Span; i++ {
+			script += fmt.Sprintf("SELECT %d\nFLUSHDB\n", n+i)
+		}
 	}
 	ctr, err := p.Container(config.DBRedis)
 	if err != nil {

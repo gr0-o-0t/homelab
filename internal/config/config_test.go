@@ -651,11 +651,11 @@ databases:
       env:
         db: REDIS_DB_CACHE
 `)
-	_, _, err := config.AllocateRedisDB(dir, "other", "")
+	_, _, err := config.AllocateRedisDB(dir, "other", "", 1)
 	require.NoError(t, err)
-	tasks, _, err := config.AllocateRedisDB(dir, "netbox", "tasks")
+	tasks, _, err := config.AllocateRedisDB(dir, "netbox", "tasks", 1)
 	require.NoError(t, err)
-	cache, _, err := config.AllocateRedisDB(dir, "netbox", "cache")
+	cache, _, err := config.AllocateRedisDB(dir, "netbox", "cache", 1)
 	require.NoError(t, err)
 	require.Equal(t, []int{2, 3}, []int{tasks, cache})
 

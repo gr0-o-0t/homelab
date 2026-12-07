@@ -12,8 +12,12 @@ databases:
         - pgcrypto
       env:
         dsn: AFFINE_DATABASE_URL
-  # Its own database number on homelab-redis.
+  # AFFiNE splits its clients over database numbers n..n+4 (upstream:
+  # administer/redis), so it reserves a block of five on homelab-redis.
+  # It refuses to start if n > 11; the allocator hands out the lowest free
+  # block, so that only bites once ~10 other redis users sit below it.
   - redis:
+      span: 5
       env:
         host: AFFINE_REDIS_HOST
         port: AFFINE_REDIS_PORT

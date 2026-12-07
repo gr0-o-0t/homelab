@@ -96,29 +96,48 @@ func saveRedisDBs(configDir string, m map[string]int) error {
 	return nil
 }
 
-// AllocateRedisDB returns the database number owned by (svc, name), assigning
-// the lowest free one on first use. fresh reports a new assignment, so the
-// caller can clear whatever a previous owner of that number left behind.
+// AllocateRedisDB returns the first database number owned by (svc, name),
+// assigning the lowest free block of span consecutive numbers on first use
+// (span < 1 counts as 1). The numbers after the first are recorded as
+// `<key>+1`, `<key>+2`, … so the table stays one number per entry. fresh
+// reports a new or changed assignment, so the caller can clear whatever a
+// previous owner of those numbers left behind.
 //
-// When every number is taken, entries whose service directory no longer exists
+// An existing allocation is kept when its block is still free of other
+// owners (a span that grew claims the numbers above it); otherwise the whole
+// block moves.
+//
+// When no block is free, entries whose service directory no longer exists
 // (deleted by hand, or by a homelab that predates release-on-delete) are
 // reclaimed before giving up — a number is never taken from an installed
 // service.
-func AllocateRedisDB(configDir, svc, name string) (n int, fresh bool, err error) {
+func AllocateRedisDB(configDir, svc, name string, span int) (n int, fresh bool, err error) {
+	if span < 1 {
+		span = 1
+	}
 	m, err := LoadRedisDBs(configDir)
 	if err != nil {
 		return 0, false, err
 	}
 	key := RedisDBKey(svc, name)
-	if n, ok := m[key]; ok {
-		return n, false, nil
+	if base, ok := m[key]; ok {
+		if ownsRedisBlock(m, key, base, span) {
+			return base, false, nil
+		}
+		deleteRedisBlock(m, key)
+		if n = base; !redisBlockFree(m, n, span) {
+			n = 0
+		}
 	}
 
-	n = lowestFreeRedisDB(m)
+	if n == 0 {
+		n = lowestFreeRedisBlock(m, span)
+	}
 	if n == 0 {
 		var stale []string
 		for k := range m {
 			owner, _, _ := strings.Cut(k, "/")
+			owner, _, _ = strings.Cut(owner, "+")
 			if _, err := os.Stat(filepath.Join(configDir, "services", owner)); os.IsNotExist(err) {
 				stale = append(stale, k)
 			}
@@ -126,33 +145,76 @@ func AllocateRedisDB(configDir, svc, name string) (n int, fresh bool, err error)
 		for _, k := range stale {
 			delete(m, k)
 		}
-		n = lowestFreeRedisDB(m)
+		n = lowestFreeRedisBlock(m, span)
 	}
 	if n == 0 {
-		return 0, false, fmt.Errorf("all %d shared redis databases are allocated (see %s)",
-			RedisDBCount-1, RedisDBFile(configDir))
+		return 0, false, fmt.Errorf("no %d free consecutive shared redis databases (of %d; see %s)",
+			span, RedisDBCount-1, RedisDBFile(configDir))
 	}
 	m[key] = n
+	for i := 1; i < span; i++ {
+		m[fmt.Sprintf("%s+%d", key, i)] = n + i
+	}
 	if err := saveRedisDBs(configDir, m); err != nil {
 		return 0, false, err
 	}
 	return n, true, nil
 }
 
-func lowestFreeRedisDB(m map[string]int) int {
-	used := make(map[int]bool, len(m))
-	for _, n := range m {
-		used[n] = true
+// isRedisBlockKey reports whether k is key itself or one of its `+i` entries.
+func isRedisBlockKey(k, key string) bool {
+	return k == key || strings.HasPrefix(k, key+"+")
+}
+
+// ownsRedisBlock reports whether key's entries are exactly base..base+span-1.
+func ownsRedisBlock(m map[string]int, key string, base, span int) bool {
+	owned := 0
+	for k := range m {
+		if isRedisBlockKey(k, key) {
+			owned++
+		}
 	}
-	for n := 1; n < RedisDBCount; n++ {
-		if !used[n] {
+	if owned != span {
+		return false
+	}
+	for i := 1; i < span; i++ {
+		if m[fmt.Sprintf("%s+%d", key, i)] != base+i {
+			return false
+		}
+	}
+	return true
+}
+
+func deleteRedisBlock(m map[string]int, key string) {
+	for k := range m {
+		if isRedisBlockKey(k, key) {
+			delete(m, k)
+		}
+	}
+}
+
+func redisBlockFree(m map[string]int, base, span int) bool {
+	if base < 1 || base+span > RedisDBCount {
+		return false
+	}
+	for _, used := range m {
+		if used >= base && used < base+span {
+			return false
+		}
+	}
+	return true
+}
+
+func lowestFreeRedisBlock(m map[string]int, span int) int {
+	for n := 1; n+span <= RedisDBCount; n++ {
+		if redisBlockFree(m, n, span) {
 			return n
 		}
 	}
 	return 0
 }
 
-// ReleaseRedisDB frees the number held by (svc, name). Releasing an
+// ReleaseRedisDB frees every number held by (svc, name). Releasing an
 // unallocated key is a no-op.
 func ReleaseRedisDB(configDir, svc, name string) error {
 	m, err := LoadRedisDBs(configDir)
@@ -163,7 +225,7 @@ func ReleaseRedisDB(configDir, svc, name string) error {
 	if _, ok := m[key]; !ok {
 		return nil
 	}
-	delete(m, key)
+	deleteRedisBlock(m, key)
 	return saveRedisDBs(configDir, m)
 }
 

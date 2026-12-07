@@ -34,7 +34,7 @@ func TestReleaseDBDependencies_RedisReleasedWithoutDocker(t *testing.T) {
       env:
         bucket: S3_BUCKET
 `), 0o644))
-	_, _, err := config.AllocateRedisDB(root, "app", "")
+	_, _, err := config.AllocateRedisDB(root, "app", "", 1)
 	require.NoError(t, err)
 
 	oldAPI, oldSecrets := newSwarmAPI, openSecrets

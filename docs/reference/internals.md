@@ -327,8 +327,10 @@ overlay); `BuildEnv` injects the connection values through the declaration's
 - Redis numbers come from `<state>/redis-dbs.yaml`: lowest free of
   1..63 (0 is never handed out), stable for the service's lifetime, released
   by `homelab delete`. A service needing several databases declares several
-  `redis` entries with distinct `name:` (netbox: `tasks`, `cache`). `db`/`dsn`
-  are only injected once a number is allocated.
+  `redis` entries with distinct `name:` (netbox: `tasks`, `cache`). A client
+  that uses consecutive numbers itself declares `span: <n>` (affine: 5): it
+  gets the lowest free block, recorded as `<key>`, `<key>+1`, …; `db` is the
+  first. `db`/`dsn` are only injected once a number is allocated.
 - `homelab delete` deprovisions access but keeps data: a postgres owner role
   becomes `NOLOGIN` with no password (it still owns the database and its
   tables, so a reinstall under the same name picks them up), a read-only

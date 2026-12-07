@@ -118,17 +118,104 @@ func TestAllocateRedisDB_NeverTakesFromInstalledService(t *testing.T) {
 		} else {
 			installSvc(t, dir, svc)
 		}
-		if _, _, err := config.AllocateRedisDB(dir, svc, ""); err != nil {
+		if _, _, err := config.AllocateRedisDB(dir, svc, "", 1); err != nil {
 			t.Fatal(err)
 		}
 	}
 	installSvc(t, dir, "new")
-	n, fresh, err := config.AllocateRedisDB(dir, "new", "")
+	n, fresh, err := config.AllocateRedisDB(dir, "new", "", 1)
 	if err != nil || n != 1 || !fresh {
 		t.Fatalf("got (%d, %v, %v), want the stale entry's number 1", n, fresh, err)
 	}
-	if _, _, err := config.AllocateRedisDB(dir, "another", ""); err == nil {
+	if _, _, err := config.AllocateRedisDB(dir, "another", "", 1); err == nil {
 		t.Fatal("expected exhaustion error: every remaining owner is installed")
+	}
+}
+
+// AFFiNE uses its database number n and the four after it, so a span gets a
+// block of free consecutive numbers, flushed as a whole when new, and the
+// whole block goes back to the pool on delete.
+func TestProvisionRedis_SpanReservesConsecutiveBlock(t *testing.T) {
+	ctx := context.Background()
+	p, fc, dir := redisProvisioner(t)
+	for _, svc := range []string{"a", "b", "affine", "c", "d"} {
+		installSvc(t, dir, svc)
+	}
+	provision := func(svc string, decl config.ServiceDBDecl) {
+		t.Helper()
+		if err := p.Provision(ctx, config.DBRedis, svc, decl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	provision("a", config.ServiceDBDecl{}) // 1
+	provision("b", config.ServiceDBDecl{}) // 2
+	if err := p.Deprovision(ctx, config.DBRedis, "a", config.ServiceDBDecl{}); err != nil {
+		t.Fatal(err)
+	}
+
+	fc.outputCalls = nil
+	provision("affine", config.ServiceDBDecl{Span: 5})
+	m, _ := config.LoadRedisDBs(dir)
+	if m["affine"] != 3 {
+		t.Fatalf("affine base = %d, want 3 (1 is free but 2 is taken): %v", m["affine"], m)
+	}
+	script := fc.outputCalls[0].Stdin
+	for n := 3; n <= 7; n++ {
+		if !strings.Contains(script, fmt.Sprintf("SELECT %d\nFLUSHDB\n", n)) {
+			t.Errorf("fresh block not flushed at %d: %q", n, script)
+		}
+	}
+
+	provision("affine", config.ServiceDBDecl{Span: 5}) // stable on re-provision
+	provision("c", config.ServiceDBDecl{})
+	m, _ = config.LoadRedisDBs(dir)
+	if m["affine"] != 3 || m["c"] != 1 {
+		t.Fatalf("want affine:3 c:1, got %v", m)
+	}
+	provision("d", config.ServiceDBDecl{})
+	if m, _ = config.LoadRedisDBs(dir); m["d"] != 8 {
+		t.Fatalf("d = %d, want 8 (3..7 belong to affine): %v", m["d"], m)
+	}
+
+	if err := p.Deprovision(ctx, config.DBRedis, "affine", config.ServiceDBDecl{Span: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ = config.LoadRedisDBs(dir); len(m) != 3 {
+		t.Fatalf("affine's block not released: %v", m)
+	}
+}
+
+// A service that held one number before it declared a span keeps that number
+// when the block above it is free, and moves to a fresh block otherwise.
+func TestProvisionRedis_SpanGrowsExistingAllocation(t *testing.T) {
+	ctx := context.Background()
+	p, _, dir := redisProvisioner(t)
+	for _, svc := range []string{"affine", "x", "y"} {
+		installSvc(t, dir, svc)
+		if err := p.Provision(ctx, config.DBRedis, svc, config.ServiceDBDecl{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.Deprovision(ctx, config.DBRedis, "y", config.ServiceDBDecl{}); err != nil {
+		t.Fatal(err)
+	}
+	// affine:1 x:2 → 1..5 is blocked by x, so the block moves to 3..7.
+	if err := p.Provision(ctx, config.DBRedis, "affine", config.ServiceDBDecl{Span: 5}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := config.LoadRedisDBs(dir)
+	if m["affine"] != 3 || m["x"] != 2 {
+		t.Fatalf("want affine moved to 3, x kept at 2: %v", m)
+	}
+	// x leaves: 1..2 free, but affine already owns a valid block and stays.
+	if err := p.Deprovision(ctx, config.DBRedis, "x", config.ServiceDBDecl{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Provision(ctx, config.DBRedis, "affine", config.ServiceDBDecl{Span: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ = config.LoadRedisDBs(dir); m["affine"] != 3 {
+		t.Fatalf("affine moved off a valid block: %v", m)
 	}
 }
 

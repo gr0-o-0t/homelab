@@ -3,6 +3,27 @@
 Notable changes per release. The release workflow publishes the section
 matching the pushed tag as the GitHub release notes.
 
+## Unreleased
+
+### Added
+
+- A `redis` declaration can take `span: <n>` to own n consecutive database
+  numbers starting at the injected `db`, for clients that use more than
+  one. The block is the lowest free one, flushed when first assigned and
+  released whole by `homelab delete`. An existing allocation grows in
+  place when the numbers above it are free and moves otherwise.
+
+### Fixed
+
+- `affine` used database numbers n..n+4 on the shared redis while owning
+  only n, sharing the four above with whichever services held them. It now
+  declares `span: 5`. It also follows upstream's current layout:
+  application settings in a mounted `config.json` (copilot with BYOK on,
+  indexer off), wiring (URL, database, redis) in env. An installed affine
+  keeps its old files; bring in the new ones with `homelab edit affine
+  <file> --from <file>`, `config.json` first, then `config.yaml` and
+  `docker-compose.yml` (the edit applies them as `up` does).
+
 ## v0.6.1 — 2026-11-27
 
 Patch release: the v0.6.1-dev.1 to dev.3 prereleases. Upgrade with
