@@ -3,7 +3,10 @@
 Notable changes per release. The release workflow publishes the section
 matching the pushed tag as the GitHub release notes.
 
-## Unreleased
+## v0.6.2-dev.1 — 2026-12-07
+
+Development prerelease of v0.6.2 (does not move `:latest`). Install it with
+`homelab upgrade --version v0.6.2-dev.1`.
 
 ### Added
 
