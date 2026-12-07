@@ -75,7 +75,10 @@ func waitPid(t *testing.T, dir, id string) int {
 // closing its connection is dropped after two ping intervals: its child is
 // killed and the lock released.
 func TestRemote_SilentClientIsDropped(t *testing.T) {
-	e := newTestServer(t, func(c *ServerConfig) { c.PingInterval = 100 * time.Millisecond })
+	// The drop comes 2 intervals after the handshake; the interval must leave
+	// the child time to start and write its pid, or under load (-race, the
+	// whole suite) it is killed first and waitPid never sees it.
+	e := newTestServer(t, func(c *ServerConfig) { c.PingInterval = time.Second })
 	tr := e.srv.Client().Transport.(*http.Transport)
 	d := websocket.Dialer{TLSClientConfig: tr.TLSClientConfig.Clone()}
 	url := "wss" + strings.TrimPrefix(e.srv.URL, "https") + Path
