@@ -5,6 +5,9 @@
 #
 # The homelab act_runner registers a single label, ubuntu-latest
 # (docker://gitea/runner-images:ubuntu-latest), so every job asks for that.
+#
+# The artifact actions stay on v3: v4 and later refuse any server that is not
+# github.com (GHESNotSupportedError), and Gitea implements the v3 protocol.
 name: CI
 
 # Branch pushes and pull requests only. A release tag points at a commit the
@@ -73,7 +76,7 @@ jobs:
 
       # `make ci` builds the GUI binary last (./homelab): hand it to the
       # compatibility job.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v3
         with:
           name: homelab-gui
           path: homelab
@@ -92,7 +95,7 @@ jobs:
       matrix:
         image: ["ubuntu:24.04", "ubuntu:25.10", "ubuntu:26.04"]
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v3
         with:
           name: homelab-gui
       - name: Runtime libraries a desktop has
