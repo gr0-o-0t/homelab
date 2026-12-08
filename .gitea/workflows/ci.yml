@@ -95,13 +95,17 @@ jobs:
       matrix:
         image: ["ubuntu:24.04", "ubuntu:25.10", "ubuntu:26.04"]
     steps:
-      - uses: actions/download-artifact@v3
-        with:
-          name: homelab-gui
-      - name: Runtime libraries a desktop has
+      # act_runner runs JavaScript actions with the job container's own node,
+      # which a bare ubuntu image lacks (GitHub brings its own), so install it
+      # before download-artifact. nodejs pulls in none of the GL/X11 libraries
+      # the binary needs, so the start check below still means what it says.
+      - name: Runtime libraries a desktop has, and node for the actions
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 libxxf86vm1 libstdc++6
+            nodejs libgl1 libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 libxxf86vm1 libstdc++6
+      - uses: actions/download-artifact@v3
+        with:
+          name: homelab-gui
       - name: The binary starts
         run: chmod +x homelab && ./homelab version
