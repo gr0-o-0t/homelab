@@ -3,6 +3,28 @@
 Notable changes per release. The release workflow publishes the section
 matching the pushed tag as the GitHub release notes.
 
+## v0.6.3 — 2026-12-09
+
+Patch release: CI only, no change to the CLI or the agent. Upgrading is
+optional; `homelab upgrade` moves a cluster to it.
+
+### Added
+
+- CI on a Gitea mirror: `.gitea/workflows/ci.yml` runs the same checks as
+  GitHub's CI on a Gitea act_runner (`ubuntu-latest` label). It builds in
+  the runner's Ubuntu 24.04 image, so the GUI binary keeps its glibc 2.39
+  floor. It uses the v3 artifact actions, which Gitea supports, and it
+  installs node and the CA store in the bare Ubuntu compat containers.
+  Gitea reads this directory instead of `.github/workflows/`, so the
+  release workflow never runs there.
+
+### Fixed
+
+- `TestLogStream_StopKillsGrandchildren` failed in containers whose PID 1
+  never reaps orphans (act_runner's job containers). The killed grandchild
+  stayed a zombie, which `kill(pid, 0)` still reports as alive. The test
+  now reads the process state from `/proc`.
+
 ## v0.6.2 — 2026-12-07
 
 Patch release: the v0.6.2-dev.1 prerelease. Upgrade with
