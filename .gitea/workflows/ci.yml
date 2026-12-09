@@ -28,9 +28,12 @@ env:
 jobs:
   test:
     name: Test
-    # The runner's only label; the GitHub copy pins ubuntu-24.04 to match
-    # the release job's glibc floor, which matters only where releases build.
+    # The runner's only label is ubuntu-latest, now Ubuntu 26.04 (glibc 2.43):
+    # a GUI binary built there will not start on 24.04 or 25.10, which the
+    # compat job below checks. Build in the runner's 24.04 image instead,
+    # the same base the GitHub copy and the release job use.
     runs-on: ubuntu-latest
+    container: gitea/runner-images:ubuntu-24.04
 
     steps:
       - uses: actions/checkout@v7
