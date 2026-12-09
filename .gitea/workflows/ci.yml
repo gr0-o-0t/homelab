@@ -1,7 +1,8 @@
 # Gitea Actions copy of .github/workflows/ci.yml for the Gitea mirror.
 # Gitea reads .gitea/workflows/ instead of .github/workflows/ when this
-# directory exists, so release.yml (ghcr.io, GitHub releases) never runs here:
-# releases are cut on GitHub only. Keep the steps in step with the GitHub copy.
+# directory exists, so .github/workflows/release.yml never runs here: the
+# Gitea release has its own copy, release.yml beside this file. Keep the steps
+# in step with the GitHub copy.
 #
 # The homelab act_runner registers a single label, ubuntu-latest
 # (docker://gitea/runner-images:ubuntu-latest), so every job asks for that.

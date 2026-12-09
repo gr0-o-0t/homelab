@@ -1,0 +1,89 @@
+# Gitea Actions copy of .github/workflows/release.yml for the Gitea mirror:
+# the same tarballs and notes as a Gitea release. The agent image is not built
+# here: GitHub's release job pushes it to ghcr.io, and `homelab upgrade` pulls
+# it from there. Keep the build steps in step with the GitHub copy.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+jobs:
+  release:
+    # Same glibc floor as the GitHub copy: the runner's only label is
+    # ubuntu-latest (26.04, glibc 2.43), so build in its 24.04 image, as ci.yml.
+    runs-on: ubuntu-latest
+    container: gitea/runner-images:ubuntu-24.04
+    steps:
+      # fetch-depth: 0: the Makefile derives VERSION from `git tag --points-at HEAD`.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: awalsh128/cache-apt-pkgs-action@v1
+        with:
+          packages: libgl1-mesa-dev xorg-dev
+          version: "1.0"
+
+      - name: Build and package
+        run: make release
+
+      - name: Check the GUI build's glibc floor
+        run: |
+          need=$(objdump -T dist/homelab_*_linux_amd64/homelab | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+          echo "the GUI build needs glibc $need"
+          test "$(printf '%s\n' "$need" 2.39 | sort -V | tail -1)" = 2.39
+
+      - name: Release notes
+        run: |
+          awk -v tag="${GITHUB_REF_NAME}" '
+            /^## / { if (found) exit; if (index($0, "## " tag " ") == 1) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for ${GITHUB_REF_NAME}"; exit 1; }
+          cat >> notes.md <<'NOTES'
+
+          ### Install
+
+          ```bash
+          VERSION=${{ github.ref_name }}
+          # Desktop amd64 (includes `homelab --gui`; needs glibc, libGL and X11 at runtime).
+          # Servers: ARCH=amd64_headless. Raspberry Pi / ARM64 (headless): ARCH=arm64.
+          # The headless builds are static binaries: any distro, Alpine/musl included.
+          ARCH=amd64
+          NAME=homelab_${VERSION}_linux_${ARCH}
+          BASE=${{ github.server_url }}/${{ github.repository }}/releases/download/$VERSION
+          wget "$BASE/$NAME.tar.gz" "$BASE/SHA256SUMS"
+          sha256sum --check --ignore-missing SHA256SUMS
+          tar xzf "$NAME.tar.gz"
+          sudo install -m 0755 "$NAME/homelab" /usr/local/bin/homelab
+          ```
+
+          To move an existing cluster to this version, install this CLI on a PC and run
+          `homelab upgrade`: it rolls the agent image `ghcr.io/gr0-o-0t/homelab:${{ github.ref_name }}`
+          across the workers, then the leader.
+          NOTES
+
+      # The Gitea API directly: the job token may create releases on a tag push.
+      # A tag with a "-" (v0.5.0-rc.1) is a prerelease, as on GitHub.
+      - name: Create release
+        env:
+          TOKEN: ${{ secrets.GITEA_TOKEN }}
+          API: ${{ github.api_url }}/repos/${{ github.repository }}/releases
+        run: |
+          case "${GITHUB_REF_NAME}" in *-*) pre=true ;; *) pre=false ;; esac
+          id=$(jq -n --arg tag "${GITHUB_REF_NAME}" --rawfile body notes.md --argjson pre "$pre" \
+                 '{tag_name: $tag, name: ("homelab " + $tag), body: $body, prerelease: $pre}' |
+               curl -fsS -X POST -H "Authorization: token ${TOKEN}" -H 'Content-Type: application/json' \
+                 --data-binary @- "${API}" | jq -r .id)
+          for f in dist/*.tar.gz dist/SHA256SUMS; do
+            curl -fsS -X POST -H "Authorization: token ${TOKEN}" \
+              -F "attachment=@${f}" "${API}/${id}/assets?name=$(basename "$f")" > /dev/null
+            echo "uploaded $(basename "$f")"
+          done
