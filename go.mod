@@ -30,7 +30,7 @@ require (
 	golang.org/x/net v0.63.0
 	golang.org/x/term v0.48.0
 	gopkg.in/yaml.v3 v3.0.1
-	tailscale.com v1.106.2
+	tailscale.com v1.106.4
 )
 
 require (
@@ -198,7 +198,7 @@ require (
 	github.com/tailscale/peercred v0.0.0-20250107143737-35a0c7bd7edc // indirect
 	github.com/tailscale/tscert v0.0.0-20251216020129-aea342f6d747 // indirect
 	github.com/tailscale/web-client-prebuilt v0.0.0-20260917222731-e0ed2d0d0fea // indirect
-	github.com/tailscale/wireguard-go v0.0.0-20261121000637-a8c4fbf26d6c // indirect
+	github.com/tailscale/wireguard-go v0.0.0-20261204003109-5d2f71d36889 // indirect
 	github.com/things-go/go-socks5 v0.1.4 // indirect
 	github.com/urfave/cli v1.22.17 // indirect
 	github.com/vnxme/hybrid v0.1.1 // indirect
