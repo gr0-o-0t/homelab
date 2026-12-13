@@ -40,7 +40,7 @@ jobs:
 
       # The default build includes the desktop GUI (giu), which needs cgo and
       # the OpenGL/X11 development headers (cached .debs, as in ci.yml).
-      - uses: awalsh128/cache-apt-pkgs-action@v1
+      - uses: awalsh128/cache-apt-pkgs-action@v2
         with:
           packages: libgl1-mesa-dev xorg-dev
           version: "1.0"
