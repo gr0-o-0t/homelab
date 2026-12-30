@@ -10,7 +10,7 @@
 # (CGO_ENABLED=0, -tags nogui) that `make release` / `make image` build, at
 # dist/image/linux_<arch>/homelab, so the image runs exactly the released
 # binary. Runs as root: the agent drives Docker through its socket.
-FROM docker:29.10.0-cli@sha256:34507eb5069d8be82c95dd3b6987d4250fd5fee49b82e2509b7d7a7030740d6d
+FROM docker:29.10.1-cli@sha256:960ff7847fdf81be967b26b92fb38d89a2c887452d9c4e235e82b39737183967
 
 ARG TARGETARCH
 ARG VERSION=dev
