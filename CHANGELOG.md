@@ -3,6 +3,20 @@
 Notable changes per release. The release workflow publishes the section
 matching the pushed tag as the GitHub release notes.
 
+## v0.6.4 — 2026-12-30
+
+Patch release: dependency updates only. Upgrade with `homelab upgrade`.
+
+### Changed
+
+- Tailscale (the edge's tsnet node) 1.104.7 → 1.106.6, along with the
+  other Go module updates (compose-go 2.18.0, bubbletea 1.3.11,
+  golang.org/x/*).
+- The agent image is based on `docker:29.10.1-cli` (was 29.9.3).
+- Catalog: cloudflared 2026.12.0; filestash's Collabora (`filestash-wopi`)
+  24.04.10.2.1 → 26.04.6.2.1, a major version. `homelab update filestash`
+  pulls it.
+
 ## v0.6.3 — 2026-12-09
 
 Patch release: CI only, no change to the CLI or the agent. Upgrading is
@@ -15,8 +29,9 @@ optional; `homelab upgrade` moves a cluster to it.
   the runner's Ubuntu 24.04 image, so the GUI binary keeps its glibc 2.39
   floor. It uses the v3 artifact actions, which Gitea supports, and it
   installs node and the CA store in the bare Ubuntu compat containers.
-  Gitea reads this directory instead of `.github/workflows/`, so the
-  release workflow never runs there.
+  Gitea reads this directory instead of `.github/workflows/`, so
+  `.gitea/workflows/release.yml`, a copy of the release workflow without
+  the image push, publishes the Gitea release.
 
 ### Fixed
 
